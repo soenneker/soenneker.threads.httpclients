@@ -13,6 +13,8 @@ namespace Soenneker.Threads.HttpClients;
 
 public sealed class ThreadsOpenApiHttpClient : IThreadsOpenApiHttpClient
 {
+    private readonly string _httpClientCacheKey = $"{nameof(ThreadsOpenApiHttpClient)}:{Guid.NewGuid():N}";
+
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
@@ -26,7 +28,7 @@ public sealed class ThreadsOpenApiHttpClient : IThreadsOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(nameof(ThreadsOpenApiHttpClient), (config: _config, baseUrl: _config["Threads:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["Threads:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
         {
             var apiKey = state.config.GetStringStrict("Threads:AccessToken");
             string authHeaderName = state.config["Threads:AuthHeaderName"] ?? "Authorization";
@@ -46,11 +48,11 @@ public sealed class ThreadsOpenApiHttpClient : IThreadsOpenApiHttpClient
 
     public void Dispose()
     {
-        _httpClientCache.RemoveSync(nameof(ThreadsOpenApiHttpClient));
+        _httpClientCache.RemoveSync(_httpClientCacheKey);
     }
 
     public ValueTask DisposeAsync()
     {
-        return _httpClientCache.Remove(nameof(ThreadsOpenApiHttpClient));
+        return _httpClientCache.Remove(_httpClientCacheKey);
     }
 }
