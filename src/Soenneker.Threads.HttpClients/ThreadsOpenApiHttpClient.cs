@@ -13,7 +13,7 @@ namespace Soenneker.Threads.HttpClients;
 
 public sealed class ThreadsOpenApiHttpClient : IThreadsOpenApiHttpClient
 {
-    private readonly string _httpClientCacheKey = CreateCacheKey();
+    private string? _httpClientCacheKey;
 
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
@@ -28,7 +28,7 @@ public sealed class ThreadsOpenApiHttpClient : IThreadsOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(_httpClientCacheKey, _config, static config =>
+        return _httpClientCache.Get(Volatile.Read(ref _httpClientCacheKey) ?? InitializeCacheKey(), _config, static config =>
         {
             string? baseUrl = config["Threads:ClientBaseUrl"];
             var apiKey = config.GetStringStrict("Threads:AccessToken");
@@ -47,20 +47,22 @@ public sealed class ThreadsOpenApiHttpClient : IThreadsOpenApiHttpClient
         }, cancellationToken);
     }
 
-    private static string CreateCacheKey()
+    private string InitializeCacheKey()
     {
         Span<byte> bytes = stackalloc byte[16];
         Guid.NewGuid().TryWriteBytes(bytes);
-        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
+        string key = System.Buffers.Text.Base64Url.EncodeToString(bytes);
+        return Interlocked.CompareExchange(ref _httpClientCacheKey, key, null) ?? key;
     }
 
     public void Dispose()
     {
-        _httpClientCache.RemoveSync(_httpClientCacheKey);
+        if (Volatile.Read(ref _httpClientCacheKey) is { } key)
+            _httpClientCache.RemoveSync(key);
     }
 
     public ValueTask DisposeAsync()
     {
-        return _httpClientCache.Remove(_httpClientCacheKey);
+        return Volatile.Read(ref _httpClientCacheKey) is { } key ? _httpClientCache.Remove(key) : default;
     }
 }
